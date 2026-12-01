@@ -10,24 +10,50 @@ using FishNet.Transporting;
 
 namespace Dissonance.Integrations.FishNet
 {
+    /// <summary>
+    /// The Dissonance server half of a FishNet voice session. All voice is relayed through it.
+    /// </summary>
+    /// <remarks>
+    /// Packets and disconnects arrive on FishNet's receive path and are queued in arrival order, then handed to Dissonance
+    /// from its own update so they run inside Dissonance's error handling.
+    /// </remarks>
     public class FishNetServer
         : BaseServer<FishNetServer, FishNetClient, FishNetPeer>
     {
-        private readonly FishNetCommsNetwork _network;
+        /// <summary>
+        /// The integration that owns this server, used to reach the local client on a host.
+        /// </summary>
+        private readonly FishNetCommsNetwork _fishNetCommsNetwork;
+        /// <summary>
+        /// The FishNet server that carries the broadcasts.
+        /// </summary>
         private readonly ServerManager _serverManager;
+        /// <summary>
+        /// The local FishNet client, whose connection identifies the host's own peer.
+        /// </summary>
         private readonly ClientManager _clientManager;
+        /// <summary>
+        /// Received packets and disconnects waiting for Dissonance, in arrival order.
+        /// </summary>
+        /// <remarks>
+        /// Each packet's array is rented from <see cref="ArrayPool{T0}.Shared"/> and is returned once Dissonance has read it, or
+        /// on <see cref="Disconnect"/>. A disconnect carries no array.
+        /// </remarks>
+        private readonly Queue<ReceivedPacket> _receivedPackets = new();
 
-        // Packets and disconnects are queued in arrival order and handed to Dissonance in ReadMessages, so they run
-        // inside Dissonance's update (and its error handling). A default Data segment marks a disconnect.
-        private readonly Queue<(FishNetPeer Peer, ArraySegment<byte> Data)> _received = new Queue<(FishNetPeer, ArraySegment<byte>)>();
-
-        public FishNetServer(FishNetCommsNetwork network, NetworkManager networkManager)
+        /// <summary>
+        /// Creates a server that runs over <paramref name="networkManager"/>.
+        /// </summary>
+        /// <param name="fishNetCommsNetwork">The integration that owns this server.</param>
+        /// <param name="networkManager">The FishNet manager to send and receive through.</param>
+        public FishNetServer(FishNetCommsNetwork fishNetCommsNetwork, NetworkManager networkManager)
         {
-            _network = network;
+            _fishNetCommsNetwork = fishNetCommsNetwork;
             _serverManager = networkManager.ServerManager;
             _clientManager = networkManager.ClientManager;
         }
 
+        /// <inheritdoc/>
         public override void Connect()
         {
             _serverManager.RegisterBroadcast<DissonanceBroadcast>(OnBroadcast);
@@ -36,83 +62,150 @@ namespace Dissonance.Integrations.FishNet
             base.Connect();
         }
 
+        /// <inheritdoc/>
         public override void Disconnect()
         {
             _serverManager.UnregisterBroadcast<DissonanceBroadcast>(OnBroadcast);
             _serverManager.OnRemoteConnectionState -= OnRemoteConnectionState;
 
-            while (_received.Count > 0)
-                Return(_received.Dequeue().Data);
+            while (_receivedPackets.Count > 0)
+                Return(_receivedPackets.Dequeue().Data);
 
             base.Disconnect();
         }
 
-        private void OnBroadcast(NetworkConnection conn, DissonanceBroadcast msg, Channel channel) => Receive(new FishNetPeer(conn), msg.Data);
-
         /// <summary>
-        /// Queue a packet for Dissonance. The data is copied, since FishNet (and the host loopback) reuse their buffers.
+        /// Queues a copy of <paramref name="data"/> from <paramref name="fishNetPeer"/> for Dissonance.
         /// </summary>
-        internal void Receive(FishNetPeer peer, ArraySegment<byte> data)
+        /// <remarks>
+        /// The data is copied because FishNet, and the host loopback, reuse their buffers once this returns.
+        /// </remarks>
+        /// <param name="fishNetPeer">The peer the packet came from.</param>
+        /// <param name="data">The packet.</param>
+        internal void Receive(FishNetPeer fishNetPeer, ArraySegment<byte> data)
         {
             if (data.Count == 0)
                 return;
 
-            var buffer = ArrayPool<byte>.Shared.Rent(data.Count);
+            byte[] buffer = ArrayPool<byte>.Shared.Rent(data.Count);
             Buffer.BlockCopy(data.Array, data.Offset, buffer, 0, data.Count);
-            _received.Enqueue((peer, new ArraySegment<byte>(buffer, 0, data.Count)));
+            _receivedPackets.Enqueue(new(fishNetPeer, new(buffer, 0, data.Count)));
         }
 
-        private void OnRemoteConnectionState(NetworkConnection conn, RemoteConnectionStateArgs args)
-        {
-            if (args.ConnectionState == RemoteConnectionState.Stopped)
-                _received.Enqueue((new FishNetPeer(conn), default));
-        }
-
+        /// <inheritdoc/>
         protected override void ReadMessages()
         {
-            while (_received.Count > 0)
+            while (_receivedPackets.Count > 0)
             {
-                var (peer, data) = _received.Dequeue();
-                if (data.Array == null)
+                ReceivedPacket receivedPacket = _receivedPackets.Dequeue();
+                if (receivedPacket.IsDisconnect)
                 {
-                    ClientDisconnected(peer);
+                    ClientDisconnected(receivedPacket.Peer);
+
                     continue;
                 }
 
                 try
                 {
-                    NetworkReceivedPacket(peer, data);
+                    NetworkReceivedPacket(receivedPacket.Peer, receivedPacket.Data);
                 }
                 finally
                 {
-                    Return(data);
+                    Return(receivedPacket.Data);
                 }
             }
         }
 
+        /// <inheritdoc/>
         protected override void SendReliable(FishNetPeer connection, ArraySegment<byte> packet) => Send(connection, packet, Channel.Reliable);
 
+        /// <inheritdoc/>
         protected override void SendUnreliable(FishNetPeer connection, ArraySegment<byte> packet) => Send(connection, packet, Channel.Unreliable);
 
-        private void Send(FishNetPeer peer, ArraySegment<byte> packet, Channel channel)
+        /// <summary>
+        /// Handles a <see cref="DissonanceBroadcast"/> from a client.
+        /// </summary>
+        /// <param name="networkConnection">The client that sent it.</param>
+        /// <param name="dissonanceBroadcast">The received broadcast.</param>
+        /// <param name="channel">The channel it arrived on.</param>
+        private void OnBroadcast(NetworkConnection networkConnection, DissonanceBroadcast dissonanceBroadcast, Channel channel) => Receive(new(networkConnection), dissonanceBroadcast.Data);
+
+        /// <summary>
+        /// Queues a disconnect for Dissonance when a remote client stops.
+        /// </summary>
+        /// <param name="networkConnection">The client whose state changed.</param>
+        /// <param name="remoteConnectionStateArgs">The client's new state.</param>
+        private void OnRemoteConnectionState(NetworkConnection networkConnection, RemoteConnectionStateArgs remoteConnectionStateArgs)
         {
-            if (!peer.Connection.IsActive)
+            if (remoteConnectionStateArgs.ConnectionState is RemoteConnectionState.Stopped)
+                _receivedPackets.Enqueue(new(new(networkConnection), data: default));
+        }
+
+        /// <summary>
+        /// Sends <paramref name="packet"/> to <paramref name="fishNetPeer"/>.
+        /// </summary>
+        /// <remarks>
+        /// On a host FishNet uses the same connection object for the local client on both sides, so a packet for that peer
+        /// goes straight to the local client.
+        /// </remarks>
+        /// <param name="fishNetPeer">The client to send to.</param>
+        /// <param name="packet">The packet to send.</param>
+        /// <param name="channel">The FishNet channel to send it on.</param>
+        private void Send(FishNetPeer fishNetPeer, ArraySegment<byte> packet, Channel channel)
+        {
+            // Dissonance sends its goodbyes while disconnecting, which can be after FishNet has already stopped the server.
+            NetworkConnection networkConnection = fishNetPeer.Connection;
+            if (!_serverManager.Started || !networkConnection.IsActive)
                 return;
 
-            // On a host FishNet uses the same connection object for the local client on both sides.
-            if (ReferenceEquals(peer.Connection, _clientManager.Connection))
+            if (ReferenceEquals(networkConnection, _clientManager.Connection))
             {
-                _network.LocalClient?.Receive(packet);
+                _fishNetCommsNetwork.LocalClient?.Receive(packet);
+
                 return;
             }
 
-            _serverManager.Broadcast(peer.Connection, new DissonanceBroadcast { Data = packet }, true, channel);
+            _serverManager.Broadcast(networkConnection, new DissonanceBroadcast { Data = packet }, requireAuthenticated: true, channel);
         }
 
+        /// <summary>
+        /// Returns the rented array behind <paramref name="data"/> to <see cref="ArrayPool{T0}.Shared"/>, if it has one.
+        /// </summary>
+        /// <param name="data">The packet whose array to return.</param>
         private static void Return(ArraySegment<byte> data)
         {
             if (data.Array != null)
                 ArrayPool<byte>.Shared.Return(data.Array);
+        }
+
+        /// <summary>
+        /// A packet or disconnect from a client, waiting for Dissonance.
+        /// </summary>
+        private readonly struct ReceivedPacket
+        {
+            /// <summary>
+            /// The client the packet came from, or that disconnected.
+            /// </summary>
+            public readonly FishNetPeer Peer;
+            /// <summary>
+            /// The packet, or a default segment with no array for a disconnect.
+            /// </summary>
+            public readonly ArraySegment<byte> Data;
+            /// <summary>
+            /// The entry is a disconnect rather than a packet.
+            /// </summary>
+            public bool IsDisconnect => Data.Array is null;
+
+            /// <summary>
+            /// Creates an entry for a packet, or for a disconnect when <paramref name="data"/> has no array.
+            /// </summary>
+            /// <param name="peer">The client the packet came from, or that disconnected.</param>
+            /// <param name="data">The packet, or <see langword="default"/> for a disconnect.</param>
+            public ReceivedPacket(FishNetPeer peer, ArraySegment<byte> data)
+            {
+                Peer = peer;
+                Data = data;
+            }
         }
     }
 }

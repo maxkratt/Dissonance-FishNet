@@ -1,0 +1,17 @@
+{
+    "name": "DissonanceVoip.FishNet",
+    "rootNamespace": "Dissonance.Integrations.FishNet",
+    "references": [
+        "DissonanceVoip",
+        "FishNet.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

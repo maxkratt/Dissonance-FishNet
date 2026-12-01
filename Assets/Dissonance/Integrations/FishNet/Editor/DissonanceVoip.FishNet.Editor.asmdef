@@ -1,0 +1,21 @@
+{
+    "name": "DissonanceVoip.FishNet.Editor",
+    "rootNamespace": "Dissonance.Integrations.FishNet.Editor",
+    "references": [
+        "DissonanceVoip",
+        "DissonanceVoipEditor",
+        "DissonanceVoip.FishNet",
+        "FishNet.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

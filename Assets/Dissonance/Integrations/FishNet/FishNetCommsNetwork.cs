@@ -1,112 +1,209 @@
-using System;
-using System.Runtime.CompilerServices;
 using Dissonance.Networking;
 using FishNet;
-using FishNet.Broadcast;
-using FishNet.Connection;
 using FishNet.Managing;
+using FishNet.Managing.Client;
+using FishNet.Managing.Server;
 using FishNet.Transporting;
 using UnityEngine;
 
 namespace Dissonance.Integrations.FishNet
 {
     /// <summary>
-    /// Dissonance network integration for FishNet. Place this next to a DissonanceComms component.
-    /// The voice session follows the FishNet session: it starts as host, client or dedicated server
-    /// whenever FishNet does, and stops when FishNet stops.
+    /// The Dissonance network integration for FishNet. Place it next to a <see cref="DissonanceComms"/> component.
     /// </summary>
+    /// <remarks>
+    /// The voice session follows the FishNet session: it runs as host, client or dedicated server whenever FishNet does, and
+    /// stops when FishNet stops. The mode is re-evaluated only when FishNet reports a server or client state change, or the
+    /// local client authenticates.
+    /// </remarks>
     public class FishNetCommsNetwork
         : BaseCommsNetwork<FishNetServer, FishNetClient, FishNetPeer, Unit, Unit>
     {
-        [SerializeField, Tooltip("NetworkManager to run voice over. Leave empty to use InstanceFinder.NetworkManager.")]
-        private NetworkManager _networkManager;
-
-        public NetworkManager NetworkManager => _networkManager != null ? _networkManager : InstanceFinder.NetworkManager;
-
-        // On a host the local client and server exchange packets directly, bypassing FishNet.
+        /// <summary>
+        /// The <see cref="global::FishNet.Managing.NetworkManager"/> voice runs over.
+        /// </summary>
+        /// <remarks>
+        /// This is the assigned manager when one is set, otherwise <see cref="InstanceFinder.NetworkManager"/>. It is resolved
+        /// once when Dissonance initializes this network.
+        /// </remarks>
+        public NetworkManager NetworkManager { get; private set; }
+        /// <summary>
+        /// The server half of the current session, or <see langword="null"/> when this peer is not a server.
+        /// </summary>
+        /// <remarks>
+        /// On a host the local client hands packets straight to this server instead of sending them through FishNet.
+        /// </remarks>
         internal FishNetServer LocalServer => Server;
+        /// <summary>
+        /// The client half of the current session, or <see langword="null"/> when this peer is not a client.
+        /// </summary>
+        /// <remarks>
+        /// On a host the server hands packets for the local client straight to this client instead of sending them through
+        /// FishNet.
+        /// </remarks>
         internal FishNetClient LocalClient => Client;
+        /// <summary>
+        /// The <see cref="global::FishNet.Managing.NetworkManager"/> to run voice over.
+        /// <see langword="null"/> uses <see cref="InstanceFinder.NetworkManager"/>.
+        /// </summary>
+        [SerializeField]
+        [Tooltip("NetworkManager to run voice over. Leave empty to use InstanceFinder.NetworkManager.")]
+        private NetworkManager _networkManager;
+        /// <summary>
+        /// The <see cref="global::FishNet.Managing.Server.ServerManager"/> whose events this network is subscribed to, or
+        /// <see langword="null"/> before Dissonance initializes this network.
+        /// </summary>
+        private ServerManager _serverManager;
+        /// <summary>
+        /// The <see cref="global::FishNet.Managing.Client.ClientManager"/> whose events this network is subscribed to, or
+        /// <see langword="null"/> before Dissonance initializes this network.
+        /// </summary>
+        private ClientManager _clientManager;
+        /// <summary>
+        /// The mode most recently requested from Dissonance.
+        /// </summary>
+        /// <remarks>
+        /// <see cref="BaseCommsNetwork{TServer,TClient,TPeer,TClientParam,TServerParam}.Mode"/> only changes once Dissonance
+        /// applies a queued request on its next update, so the request is tracked here to avoid queueing it twice.
+        /// </remarks>
+        private NetworkMode _requestedMode = NetworkMode.None;
 
-        protected override FishNetServer CreateServer(Unit connectionParameters) => new FishNetServer(this, NetworkManager);
+        /// <inheritdoc/>
+        protected override FishNetServer CreateServer(Unit connectionParameters) => new(this, NetworkManager);
 
-        protected override FishNetClient CreateClient(Unit connectionParameters) => new FishNetClient(this, NetworkManager);
+        /// <inheritdoc/>
+        protected override FishNetClient CreateClient(Unit connectionParameters) => new(this, NetworkManager);
 
-        protected override void Update()
+        /// <summary>
+        /// Resolves the <see cref="global::FishNet.Managing.NetworkManager"/>, subscribes to its state changes and adopts the
+        /// state FishNet is already in.
+        /// </summary>
+        protected override void Initialize()
         {
-            if (IsInitialized)
+            base.Initialize();
+
+            NetworkManager = _networkManager != null ? _networkManager : InstanceFinder.NetworkManager;
+            if (NetworkManager == null)
             {
-                var desired = GetDesiredMode();
-                if (desired != Mode)
-                {
-                    switch (desired)
-                    {
-                        case NetworkMode.Host:
-                            RunAsHost(Unit.None, Unit.None);
-                            break;
-                        case NetworkMode.Client:
-                            RunAsClient(Unit.None);
-                            break;
-                        case NetworkMode.DedicatedServer:
-                            RunAsDedicatedServer(Unit.None);
-                            break;
-                        default:
-                            Stop();
-                            break;
-                    }
-                }
+                Debug.LogError($"[{nameof(FishNetCommsNetwork)}] found no FishNet NetworkManager. Assign one, or add one to the scene.", this);
+
+                return;
             }
 
-            base.Update();
+            _serverManager = NetworkManager.ServerManager;
+            _clientManager = NetworkManager.ClientManager;
+            _serverManager.OnServerConnectionState += OnServerConnectionState;
+            _clientManager.OnClientConnectionState += OnClientConnectionState;
+            _clientManager.OnAuthenticated += OnAuthenticated;
+
+            // FishNet may have started before Dissonance initialized, which raises nothing to subscribe to.
+            RequestMode(GetDesiredMode());
         }
 
+        /// <summary>
+        /// Stops the voice session while this component is disabled.
+        /// </summary>
+        protected override void OnDisable()
+        {
+            _requestedMode = NetworkMode.None;
+
+            base.OnDisable();
+        }
+
+        /// <summary>
+        /// Adopts the FishNet state again when this component is re-enabled after Dissonance initialized it.
+        /// </summary>
+        private void OnEnable()
+        {
+            if (IsInitialized && NetworkManager != null)
+                RequestMode(GetDesiredMode());
+        }
+
+        /// <summary>
+        /// Unsubscribes from FishNet.
+        /// </summary>
+        private void OnDestroy()
+        {
+            if (_serverManager != null)
+                _serverManager.OnServerConnectionState -= OnServerConnectionState;
+
+            if (_clientManager != null)
+            {
+                _clientManager.OnClientConnectionState -= OnClientConnectionState;
+                _clientManager.OnAuthenticated -= OnAuthenticated;
+            }
+        }
+
+        /// <summary>
+        /// Re-evaluates the voice mode when the local server starts or stops.
+        /// </summary>
+        /// <param name="serverConnectionStateArgs">The new state of the local server.</param>
+        private void OnServerConnectionState(ServerConnectionStateArgs serverConnectionStateArgs) => RequestMode(GetDesiredMode());
+
+        /// <summary>
+        /// Re-evaluates the voice mode when the local client starts or stops.
+        /// </summary>
+        /// <param name="clientConnectionStateArgs">The new state of the local client.</param>
+        private void OnClientConnectionState(ClientConnectionStateArgs clientConnectionStateArgs) => RequestMode(GetDesiredMode());
+
+        /// <summary>
+        /// Re-evaluates the voice mode once the local client is authenticated, which the voice broadcasts require.
+        /// </summary>
+        private void OnAuthenticated() => RequestMode(GetDesiredMode());
+
+        /// <summary>
+        /// Works out the voice mode that matches the current FishNet state.
+        /// </summary>
+        /// <returns>The mode voice should run in, or the currently requested mode while a host's local client is still connecting.</returns>
         private NetworkMode GetDesiredMode()
         {
-            var nm = NetworkManager;
-            if (nm == null)
-                return NetworkMode.None;
-
-            // IsClientStarted is only true once the client is authenticated, which our broadcasts require.
-            var server = nm.IsServerStarted;
-            var client = nm.IsClientStarted;
+            // IsClientStarted is only true once the client is authenticated, which the voice broadcasts require.
+            bool isServerStarted = NetworkManager.IsServerStarted;
+            bool isClientStarted = NetworkManager.IsClientStarted;
 
             // A host's local client is still connecting: wait, rather than starting a dedicated server and restarting it as host a moment later.
-            if (server && !client && nm.TransportManager.Transport.GetConnectionState(false) != LocalConnectionState.Stopped)
-                return Mode;
+            if (isServerStarted && !isClientStarted && NetworkManager.TransportManager.Transport.GetConnectionState(server: false) is not LocalConnectionState.Stopped)
+                return _requestedMode;
 
-            if (server && client)
+            if (isServerStarted && isClientStarted)
                 return NetworkMode.Host;
-            if (server)
+
+            if (isServerStarted)
                 return NetworkMode.DedicatedServer;
-            if (client)
+
+            if (isClientStarted)
                 return NetworkMode.Client;
+
             return NetworkMode.None;
         }
-    }
 
-    /// <summary>
-    /// A FishNet connection as seen by Dissonance.
-    /// Compared by reference: FishNet's own equality uses ClientId, which is reset to -1 when the client disconnects.
-    /// </summary>
-    public readonly struct FishNetPeer : IEquatable<FishNetPeer>
-    {
-        public readonly NetworkConnection Connection;
+        /// <summary>
+        /// Asks Dissonance to run in <paramref name="networkMode"/>, unless that is already the requested mode.
+        /// </summary>
+        /// <param name="networkMode">The mode to run in.</param>
+        private void RequestMode(NetworkMode networkMode)
+        {
+            if (networkMode == _requestedMode)
+                return;
 
-        public FishNetPeer(NetworkConnection connection) => Connection = connection;
+            _requestedMode = networkMode;
 
-        public bool Equals(FishNetPeer other) => ReferenceEquals(Connection, other.Connection);
-
-        public override bool Equals(object obj) => obj is FishNetPeer other && Equals(other);
-
-        public override int GetHashCode() => RuntimeHelpers.GetHashCode(Connection);
-
-        public override string ToString() => Connection == null ? "null" : Connection.ToString();
-    }
-
-    /// <summary>
-    /// Carries a raw Dissonance packet in either direction.
-    /// </summary>
-    public struct DissonanceBroadcast : IBroadcast
-    {
-        public ArraySegment<byte> Data;
+            switch (networkMode)
+            {
+                case NetworkMode.Host:
+                    RunAsHost(Unit.None, Unit.None);
+                    break;
+                case NetworkMode.Client:
+                    RunAsClient(Unit.None);
+                    break;
+                case NetworkMode.DedicatedServer:
+                    RunAsDedicatedServer(Unit.None);
+                    break;
+                case NetworkMode.None:
+                default:
+                    Stop();
+                    break;
+            }
+        }
     }
 }
