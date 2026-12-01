@@ -14,6 +14,7 @@ GameObject:
   - component: {fileID: 7003889652978513818}
   - component: {fileID: 2335982878515049561}
   - component: {fileID: 6668123915347570419}
+  - component: {fileID: 3183254367147567941}
   m_Layer: 0
   m_Name: FishNetDemoPlayer
   m_TagString: Untagged
@@ -178,6 +179,7 @@ MonoBehaviour:
   _teleportThreshold: 1
   _clientAuthoritative: 1
   _sendToOwner: 1
+  _useLevelOfDetail: 0
   _interval: 1
   _synchronizePosition: 1
   _positionSensitivity: 0.001
@@ -211,3 +213,20 @@ MonoBehaviour:
   _componentIndexCache: 255
   _addedNetworkObject: {fileID: 7003889652978513818}
   _networkObjectCache: {fileID: 0}
+--- !u!114 &3183254367147567941
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2059245849770918669}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 166bb0806060c904ca3d5a02fd6952ad, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DissonanceVoip.FishNet.Demo::Dissonance.Integrations.FishNet.Demo.FishNetDemoPlayerController
+  _componentIndexCache: 255
+  _addedNetworkObject: {fileID: 7003889652978513818}
+  _networkObjectCache: {fileID: 0}
+  _speed: 4
+  _localColor: {r: 0.2, g: 0.6, b: 1, a: 1}
