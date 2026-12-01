@@ -44,12 +44,16 @@ There is nothing to start or stop yourself: voice starts when FishNet does.
 
 ## Demos
 
-The `Assets/Dissonance/Integrations/FishNet/Demo` folder holds two scenes. Add one to Build Settings, start a host in one instance and a client in another (a build, a second editor or a Multiplayer Play Mode virtual player), and talk. Move your player (blue) with WASD or the arrow keys. The panel in the top right shows the voice connection, each player, whether they are speaking and whether their position is tracked. You won't hear yourself.
+![Players demo](Images/players-demo.png)
 
-- FishNet Global Chat Demo: everyone is in the `Global` room and hears everyone, with positional audio.
-- FishNet Proximity Chat Demo: you only hear players within 5 units. Walk towards someone to hear them.
+`Assets/Dissonance/Integrations/FishNet/Demo` holds two scenes, built from Dissonance's own demo assets. Open one, add it to Build Settings, then start a host in one instance and join from another (a build, a second editor or a Multiplayer Play Mode virtual player). The panel in the top left hosts, joins an address or runs a dedicated server, and lists the players with a dot that lights while each one speaks. You won't hear yourself.
 
-The demos use FishNet's `NetworkHudCanvas` and `PlayerSpawner` from FishNet's own `Demos` folder.
+- FishNet Players Demo: Dissonance's demo world with a player per connection. Walk with WASD. Hold V to talk to everyone (push to talk on the `GlobalChat` input axis), or tick the box in the bottom left to make that voice activated. Players within 6 units hear you, and Rooms A and B carry voice to anyone standing in the same room. A light over a player pulses while they speak. Press Y, U or I to type to everyone, Room A or Room B.
+- FishNet Basic Demo: the smallest setup, with no player objects. Everyone is in the `Global` room and hears everyone.
+
+The demos use the legacy Input Manager, as Dissonance's own demos do: set Active Input Handling to Input Manager or Both, and add a `GlobalChat` input axis (Edit > Project Settings > Input Manager) for the Players demo's push to talk. This project already has one, bound to V.
+
+![Basic demo](Images/basic-demo.png)
 
 ## How it works
 

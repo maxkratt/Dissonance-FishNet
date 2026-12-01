@@ -26,15 +26,18 @@ Setup
 Demos
 =====
 
-Both demos are in the Demo folder. Add the scene to Build Settings, then start a host in one instance and a client in
-another (a build, a second editor or a Multiplayer Play Mode virtual player) and talk. Move your player (blue) with
-WASD or the arrow keys. The panel in the top right shows the voice connection, each player, whether they are speaking
-and whether their position is tracked. You won't hear yourself.
+Both demos are in the Demo folder and use Dissonance's own demo assets. Add the scene to Build Settings, then start a
+host in one instance and join from another (a build, a second editor or a Multiplayer Play Mode virtual player). The
+panel in the top left hosts, joins an address or runs a dedicated server, and lists the players with a dot that lights
+while each one speaks. You won't hear yourself.
 
-- FishNet Global Chat Demo: everyone is in the "Global" room and hears everyone, with positional audio.
-- FishNet Proximity Chat Demo: you only hear players within 5 units of you. Walk towards a player to hear them.
+- FishNet Players Demo: Dissonance's demo world with a player per connection. Walk with WASD. Hold V to talk to
+  everyone, players within 6 units hear you, and Rooms A and B carry voice to anyone in the same room. Press Y, U or I
+  to type to everyone, Room A or Room B. Needs a "GlobalChat" input axis (Edit > Project Settings > Input Manager).
 
-The demos use FishNet's NetworkHudCanvas and PlayerSpawner from the FishNet Demos folder.
+The demos read the legacy Input Manager, as Dissonance's own demos do, so set Active Input Handling to Input Manager
+or Both.
+- FishNet Basic Demo: the smallest setup, with no player objects. Everyone hears everyone.
 
 
 Notes

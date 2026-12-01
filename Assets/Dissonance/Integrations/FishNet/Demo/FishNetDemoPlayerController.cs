@@ -7,55 +7,92 @@ using UnityEngine.InputSystem;
 namespace Dissonance.Integrations.FishNet.Demo
 {
     /// <summary>
-    /// Moves the locally owned demo player with WASD or the arrow keys, so positional audio and proximity chat can be heard
-    /// changing. The movement is synced by the player's NetworkTransform.
+    /// Walks the locally owned demo player with WASD or the arrow keys, turning it to face the way it walks, so positional
+    /// audio, the room triggers and proximity chat can be tried. The movement is synced by the player's NetworkTransform.
     /// </summary>
+    [RequireComponent(typeof(CharacterController))]
     public class FishNetDemoPlayerController : NetworkBehaviour
     {
         /// <summary>
-        /// The movement speed, in units per second.
+        /// The walking speed, in units per second.
         /// </summary>
         [SerializeField]
-        [Tooltip("Movement speed in units per second.")]
-        private float _speed = 4f;
+        [Tooltip("Walking speed in units per second.")]
+        private float _speed = 5f;
         /// <summary>
-        /// The colour the locally owned player is drawn in, so it stands out from the remote players.
+        /// How fast the player turns to face the way it walks, in degrees per second.
         /// </summary>
         [SerializeField]
-        [Tooltip("Colour of your own player, so it stands out from the others.")]
-        private Color _localColor = new(0.2f, 0.6f, 1f);
+        [Tooltip("How fast the player turns to face the way it walks, in degrees per second.")]
+        private float _turnSpeed = 720f;
+        /// <summary>
+        /// The colour the locally owned player's body is drawn in, so it stands out from the remote players.
+        /// </summary>
+        [SerializeField]
+        [Tooltip("Colour of your own player's body, so it stands out from the others.")]
+        private Color _localColor = new(0.4f, 0.75f, 0.96f);
+        /// <summary>
+        /// The renderer recoloured for the locally owned player.
+        /// </summary>
+        [SerializeField]
+        [Tooltip("Renderer recoloured for your own player.")]
+        private Renderer _bodyRenderer;
+        /// <summary>
+        /// The controller that moves the player and keeps it on the ground.
+        /// </summary>
+        private CharacterController _characterController;
+        /// <summary>
+        /// The height below which a fallen player is put back at the centre of the world.
+        /// </summary>
+        private const float FallResetHeight = -5f;
 
         /// <summary>
         /// Enables movement and recolours the player when this client owns it.
         /// </summary>
+        /// <remarks>
+        /// A remote player's character controller is turned off, since its NetworkTransform moves it and the voice triggers
+        /// only need the local player's collider.
+        /// </remarks>
         public override void OnStartClient()
         {
             base.OnStartClient();
 
             enabled = IsOwner;
+            _characterController.enabled = IsOwner;
 
-            if (IsOwner && TryGetComponent(out Renderer playerRenderer))
-                playerRenderer.material.color = _localColor;
+            if (IsOwner && _bodyRenderer != null)
+                _bodyRenderer.material.color = _localColor;
         }
 
         /// <summary>
-        /// Disables movement until ownership is known.
+        /// Resolves the character controller and disables movement until ownership is known.
         /// </summary>
         private void Awake()
         {
+            _characterController = GetComponent<CharacterController>();
             enabled = false;
         }
 
         /// <summary>
-        /// Reads the movement keys and moves the player on the ground plane.
+        /// Reads the movement keys, walks and turns the player, and puts it back in the middle if it fell off the world.
         /// </summary>
         private void Update()
         {
             Vector3 direction = ReadDirection();
-            if (direction == Vector3.zero)
-                return;
+            if (direction != Vector3.zero)
+            {
+                direction.Normalize();
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(direction), _turnSpeed * Time.deltaTime);
+            }
 
-            transform.position += direction.normalized * (_speed * Time.deltaTime);
+            _characterController.SimpleMove(direction * _speed);
+
+            if (transform.position.y < FallResetHeight)
+            {
+                _characterController.enabled = false;
+                transform.position = Vector3.zero;
+                _characterController.enabled = true;
+            }
         }
 
         /// <summary>
