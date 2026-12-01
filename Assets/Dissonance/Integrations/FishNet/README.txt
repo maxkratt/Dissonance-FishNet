@@ -6,7 +6,7 @@ client or dedicated server when FishNet does, and stops when FishNet stops. All 
 there is no peer to peer.
 
 Requirements: Dissonance 9.0.9 or newer, FishNet 4.x, Unity 2022.3 or newer.
-Full documentation: README.md in this folder, or https://github.com/maxkratt/Dissonance-FishNet
+Full documentation: https://github.com/maxkratt/Dissonance-FishNet
 
 
 Setup

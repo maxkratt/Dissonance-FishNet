@@ -1,0 +1,45 @@
+# Unity
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+*.csproj
+*.sln
+*.slnx
+*.user
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+.vs/
+.idea/
+.vscode/
+*.unitypackage
+.DS_Store
+
+# Dissonance is a paid asset: import it from the Asset Store. Only this integration is tracked.
+/Assets/Dissonance/*
+/Assets/Dissonance.meta
+!/Assets/Dissonance/Integrations/
+/Assets/Dissonance/Integrations/*
+/Assets/Dissonance/Integrations.meta
+!/Assets/Dissonance/Integrations/FishNet/
+!/Assets/Dissonance/Integrations/FishNet.meta
+/Assets/Plugins/
+/Assets/Plugins.meta
+
+# FishNet is imported from the Asset Store or its GitHub release; the git URL does not compile.
+/Assets/FishNet/
+/Assets/FishNet.meta
+/Assets/DefaultPrefabObjects.asset
+/Assets/DefaultPrefabObjects.asset.meta
+/Assets/FishNet.Config.XML
+/Assets/FishNet.Config.XML.meta

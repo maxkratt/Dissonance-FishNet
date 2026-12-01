@@ -21,11 +21,7 @@ Dissonance is a paid asset and is not included.
 Import Dissonance and FishNet first, then either:
 
 - Download `Dissonance-FishNet-<version>.unitypackage` from [Releases](https://github.com/maxkratt/Dissonance-FishNet/releases) and import it, or
-- Clone this repository into `Assets/Dissonance/Integrations/FishNet`:
-
-  ```
-  git clone https://github.com/maxkratt/Dissonance-FishNet.git Assets/Dissonance/Integrations/FishNet
-  ```
+- Copy [`Assets/Dissonance/Integrations/FishNet`](Assets/Dissonance/Integrations/FishNet) from this repository into the same path in your project.
 
 The integration lives next to Dissonance's own integrations, so Dissonance's integration window lists it.
 
@@ -48,7 +44,7 @@ There is nothing to start or stop yourself: voice starts when FishNet does.
 
 ## Demos
 
-The `Demo` folder holds two scenes. Add one to Build Settings, start a host in one instance and a client in another (a build, a second editor or a Multiplayer Play Mode virtual player), and talk. Move your player (blue) with WASD or the arrow keys. The panel in the top right shows the voice connection, each player, whether they are speaking and whether their position is tracked. You won't hear yourself.
+The `Assets/Dissonance/Integrations/FishNet/Demo` folder holds two scenes. Add one to Build Settings, start a host in one instance and a client in another (a build, a second editor or a Multiplayer Play Mode virtual player), and talk. Move your player (blue) with WASD or the arrow keys. The panel in the top right shows the voice connection, each player, whether they are speaking and whether their position is tracked. You won't hear yourself.
 
 - FishNet Global Chat Demo: everyone is in the `Global` room and hears everyone, with positional audio.
 - FishNet Proximity Chat Demo: you only hear players within 5 units. Walk towards someone to hear them.
@@ -74,6 +70,17 @@ The demos use FishNet's `NetworkHudCanvas` and `PlayerSpawner` from FishNet's ow
 - All voice goes through the server, so a server's upload grows with every speaking client. There is no peer to peer mode.
 - Tested with FishNet's Tugboat transport. Other transports should work, since only broadcasts are used, but have not been tried.
 - Voice starts only after FishNet authentication, so a custom authenticator that never passes a client also keeps it out of voice.
+
+## Developing
+
+This repository is a Unity 6000.3 project. Dissonance (paid) and FishNet are gitignored and must be imported into each clone. FishNet's git URL does not compile in the Package Manager, so use its `.unitypackage` instead.
+
+1. Clone the repository and open it in Unity 6000.3. The integration does not compile until both are present, so choose **Ignore** when Unity offers Safe Mode.
+2. Import FishNet 4.7.4 from the Asset Store or from `FishNetworking.4.7.4R.unitypackage` on [FishNet's releases](https://github.com/FirstGearGames/FishNet/releases).
+3. Import Dissonance from **Window > Package Manager > My Assets**.
+4. Open a demo scene from `Assets/Dissonance/Integrations/FishNet/Demo`. Multiplayer Play Mode is installed for testing with a second player.
+
+To make a release, export `Assets/Dissonance/Integrations/FishNet` (Assets > Export Package, with dependencies unticked) and attach the `.unitypackage` to a GitHub release. Changes are listed in [CHANGELOG.md](Assets/Dissonance/Integrations/FishNet/CHANGELOG.md).
 
 ## License
 
