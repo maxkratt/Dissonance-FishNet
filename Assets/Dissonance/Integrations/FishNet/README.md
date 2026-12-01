@@ -1,0 +1,80 @@
+# Dissonance for FishNet
+
+A [Dissonance Voice Chat](https://assetstore.unity.com/packages/tools/audio/dissonance-voice-chat-70078) network integration for [FishNet](https://github.com/FirstGearGames/FishNet). Voice travels over FishNet broadcasts, so it uses the transport, connection and authentication you already have.
+
+- Host, client and dedicated server, switched automatically as FishNet starts and stops.
+- Positional audio and proximity chat through `FishNetPlayer`.
+- Global chat and proximity chat demo scenes.
+
+## Requirements
+
+| | Version |
+|---|---|
+| Unity | 2022.3 or newer (tested on 6000.3) |
+| Dissonance | 9.0.9 or newer |
+| FishNet | 4.x (tested on 4.7) |
+
+Dissonance is a paid asset and is not included.
+
+## Installation
+
+Import Dissonance and FishNet first, then either:
+
+- Download `Dissonance-FishNet-<version>.unitypackage` from [Releases](https://github.com/maxkratt/Dissonance-FishNet/releases) and import it, or
+- Clone this repository into `Assets/Dissonance/Integrations/FishNet`:
+
+  ```
+  git clone https://github.com/maxkratt/Dissonance-FishNet.git Assets/Dissonance/Integrations/FishNet
+  ```
+
+The integration lives next to Dissonance's own integrations, so Dissonance's integration window lists it.
+
+## Setup
+
+1. Drag `DissonanceSetup.prefab` (a `DissonanceComms` with a `FishNetCommsNetwork`) into the scene that holds your `NetworkManager`. The `NetworkManager` must exist before `DissonanceComms` starts, and the two must live and die together: if the `NetworkManager` is `DontDestroyOnLoad`, make this `DontDestroyOnLoad` too. The integration finds the `NetworkManager` once, when Dissonance starts, and does not look for a replacement.
+2. If the scene has more than one `NetworkManager`, assign the one to use on `FishNetCommsNetwork`. Otherwise `InstanceFinder.NetworkManager` is used.
+3. For positional audio or proximity chat, add `FishNetPlayer` to your player prefab, next to its `NetworkObject`.
+4. Add Dissonance broadcast and receipt triggers as usual. See the [Dissonance documentation](https://placeholder-software.co.uk/dissonance/docs/).
+5. In **Edit > Project Settings > Player**, tick **Run In Background** so voice keeps flowing while the window is unfocused.
+
+There is nothing to start or stop yourself: voice starts when FishNet does.
+
+| FishNet state | Voice mode |
+|---|---|
+| Server and authenticated client | Host |
+| Server only | Dedicated server |
+| Authenticated client only | Client |
+| Neither | Stopped |
+
+## Demos
+
+The `Demo` folder holds two scenes. Add one to Build Settings, start a host in one instance and a client in another (a build, a second editor or a Multiplayer Play Mode virtual player), and talk. Move your player (blue) with WASD or the arrow keys. The panel in the top right shows the voice connection, each player, whether they are speaking and whether their position is tracked. You won't hear yourself.
+
+- FishNet Global Chat Demo: everyone is in the `Global` room and hears everyone, with positional audio.
+- FishNet Proximity Chat Demo: you only hear players within 5 units. Walk towards someone to hear them.
+
+The demos use FishNet's `NetworkHudCanvas` and `PlayerSpawner` from FishNet's own `Demos` folder.
+
+## How it works
+
+| Type | Role |
+|---|---|
+| `FishNetCommsNetwork` | The `DissonanceComms` network. Follows the FishNet session and creates the server and client. |
+| `FishNetServer` / `FishNetClient` | Send Dissonance packets as `DissonanceBroadcast` messages and queue received ones for Dissonance's update. |
+| `FishNetPeer` | Wraps a FishNet `NetworkConnection`, compared by reference so a disconnecting client still matches. |
+| `FishNetPlayer` | A `NetworkBehaviour` that syncs the owner's Dissonance name and gives Dissonance the player's position. |
+
+- Voice only starts once the FishNet client is authenticated.
+- Voice is sent on `Channel.Unreliable`, and Dissonance's control traffic on `Channel.Reliable`.
+- On a host the local client and server exchange packets directly, without going through FishNet.
+- Dissonance player names are Dissonance's own (random by default). To use your own, set `DissonanceComms.LocalPlayerName` before `DissonanceComms` starts.
+
+## Limitations
+
+- All voice goes through the server, so a server's upload grows with every speaking client. There is no peer to peer mode.
+- Tested with FishNet's Tugboat transport. Other transports should work, since only broadcasts are used, but have not been tried.
+- Voice starts only after FishNet authentication, so a custom authenticator that never passes a client also keeps it out of voice.
+
+## License
+
+[MIT](LICENSE)
