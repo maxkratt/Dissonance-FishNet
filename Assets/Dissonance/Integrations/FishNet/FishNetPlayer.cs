@@ -14,6 +14,15 @@ namespace Dissonance.Integrations.FishNet
     /// </remarks>
     public class FishNetPlayer : NetworkBehaviour, IDissonancePlayer
     {
+        /// <summary>
+        /// <see cref="PlayerId"/> has changed, either to the owner's synced name or to <see langword="null"/> when tracking stops.
+        /// </summary>
+        public event PlayerIdChangedHandler PlayerIdChanged;
+        /// <summary>
+        /// Handler for the <see cref="PlayerIdChanged"/> event.
+        /// </summary>
+        /// <param name="fishNetPlayer">The player whose id changed.</param>
+        public delegate void PlayerIdChangedHandler(FishNetPlayer fishNetPlayer);
         /// <inheritdoc/>
         public string PlayerId => _trackedPlayerName;
         /// <inheritdoc/>
@@ -145,6 +154,8 @@ namespace Dissonance.Integrations.FishNet
                 _dissonanceComms.TrackPlayerPosition(this);
                 IsTracking = true;
             }
+
+            PlayerIdChanged?.Invoke(this);
         }
     }
 }
