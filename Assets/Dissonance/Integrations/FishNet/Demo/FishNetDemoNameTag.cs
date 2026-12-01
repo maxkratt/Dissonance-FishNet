@@ -19,25 +19,43 @@ namespace Dissonance.Integrations.FishNet.Demo
         [SerializeField]
         [Tooltip("The text the name is written to.")]
         private TextMesh _textMesh;
+        /// <summary>
+        /// The transform of the text, turned to face the camera.
+        /// </summary>
+        private Transform _textTransform;
+        /// <summary>
+        /// The camera the tag faces, or <see langword="null"/> when the scene has no main camera.
+        /// </summary>
+        private Transform _cameraTransform;
 
         /// <summary>
         /// Subscribes to the player's id and shows the id it already has.
         /// </summary>
         private void Awake()
         {
+            _textTransform = _textMesh.transform;
             _fishNetPlayer.PlayerIdChanged += OnPlayerIdChanged;
             OnPlayerIdChanged(_fishNetPlayer);
         }
 
         /// <summary>
-        /// Turns the tag to face the camera, which the demo world keeps still.
+        /// Resolves the camera the tag faces.
         /// </summary>
         private void Start()
         {
             Camera mainCamera = Camera.main;
 
             if (mainCamera != null)
-                _textMesh.transform.rotation = mainCamera.transform.rotation;
+                _cameraTransform = mainCamera.transform;
+        }
+
+        /// <summary>
+        /// Keeps the tag facing the camera after the player has turned this frame.
+        /// </summary>
+        private void LateUpdate()
+        {
+            if (_cameraTransform != null)
+                _textTransform.rotation = _cameraTransform.rotation;
         }
 
         /// <summary>
