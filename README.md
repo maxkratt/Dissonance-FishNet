@@ -62,9 +62,10 @@ The demos use the legacy Input Manager, as Dissonance's own demos do: set Active
 | `FishNetCommsNetwork` | The `DissonanceComms` network. Follows the FishNet session and creates the server and client. |
 | `FishNetServer` / `FishNetClient` | Send Dissonance packets as `DissonanceBroadcast` messages and queue received ones for Dissonance's update. |
 | `FishNetPeer` | Wraps a FishNet `NetworkConnection`, compared by reference so a disconnecting client still matches. |
-| `FishNetPlayer` | A `NetworkBehaviour` that syncs the owner's Dissonance name and gives Dissonance the player's position. |
+| `FishNetPlayer` | A `NetworkBehaviour` that gives Dissonance the player's position. The server sets its player name. |
 
 - Voice only starts once the FishNet client is authenticated.
+- The server gives each `FishNetPlayer` the name its owner joined the voice session with.
 - Voice is sent on `Channel.Unreliable`, and Dissonance's control traffic on `Channel.Reliable`.
 - On a host the local client and server exchange packets directly, without going through FishNet.
 - Dissonance player names are Dissonance's own (random by default). To use your own, set `DissonanceComms.LocalPlayerName` before `DissonanceComms` starts.
@@ -73,6 +74,7 @@ The demos use the legacy Input Manager, as Dissonance's own demos do: set Active
 
 - All voice goes through the server, so a server's upload grows with every speaking client. There is no peer to peer mode.
 - Tested with FishNet's Tugboat transport. Other transports should work, since only broadcasts are used, but have not been tried.
+- All players and the server need the same version of this integration.
 - Voice starts only after FishNet authentication, so a custom authenticator that never passes a client also keeps it out of voice.
 
 ## Developing
@@ -83,6 +85,8 @@ This repository is a Unity 6000.3 project. Dissonance (paid) and FishNet are git
 2. Import FishNet 4.7.4 from the Asset Store or from `FishNetworking.4.7.4R.unitypackage` on [FishNet's releases](https://github.com/FirstGearGames/FishNet/releases).
 3. Import Dissonance from **Window > Package Manager > My Assets**.
 4. Open a demo scene from `Assets/Dissonance/Integrations/FishNet/Demo`. Multiplayer Play Mode is installed for testing with a second player.
+
+Unit tests are in `Assets/Tests`, outside the exported folder. Run them from **Window > General > Test Runner**.
 
 To make a release, export `Assets/Dissonance/Integrations/FishNet` (Assets > Export Package, with dependencies unticked) and attach the `.unitypackage` to a GitHub release. Changes are listed in [CHANGELOG.md](Assets/Dissonance/Integrations/FishNet/CHANGELOG.md).
 

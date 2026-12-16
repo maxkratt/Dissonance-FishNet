@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Dissonance.Networking;
 using FishNet;
 using FishNet.Managing;
@@ -27,6 +28,14 @@ namespace Dissonance.Integrations.FishNet
         /// once when Dissonance initializes this network.
         /// </remarks>
         public NetworkManager NetworkManager { get; private set; }
+        /// <summary>
+        /// The server's player names have changed: a client joined or left the voice session, or the session ended.
+        /// </summary>
+        internal event PlayerNamesChangedHandler PlayerNamesChanged;
+        /// <summary>
+        /// Handler for the <see cref="PlayerNamesChanged"/> event.
+        /// </summary>
+        internal delegate void PlayerNamesChangedHandler();
         /// <summary>
         /// The server half of the current session, or <see langword="null"/> when this peer is not a server.
         /// </summary>
@@ -67,6 +76,91 @@ namespace Dissonance.Integrations.FishNet
         /// applies a queued request on its next update, so the request is tracked here to avoid queueing it twice.
         /// </remarks>
         private NetworkMode _requestedMode = NetworkMode.None;
+        /// <summary>
+        /// The name each client joined the voice session with. Only a server fills it.
+        /// </summary>
+        private readonly FishNetVoiceNames _playerNames = new();
+        /// <summary>
+        /// The object Dissonance last tracked each player name by on this client.
+        /// </summary>
+        /// <remarks>
+        /// Dissonance stops tracking by name without checking the object. When a name moves between objects, this keeps the
+        /// old one from removing the new one's tracker.
+        /// </remarks>
+        private readonly Dictionary<string, FishNetPlayer> _trackedPlayers = new();
+
+        /// <summary>
+        /// Gets the name a client joined the voice session with.
+        /// </summary>
+        /// <param name="fishNetPeer">The client.</param>
+        /// <returns>The name, or <see langword="null"/> when the client is not in the voice session or this peer is not a server.</returns>
+        internal string GetPlayerNameOrNull(FishNetPeer fishNetPeer) => _playerNames.GetOrNull(fishNetPeer);
+
+        /// <summary>
+        /// Records the name a client joined the voice session with, unless the name is in use or the client already has one.
+        /// </summary>
+        /// <param name="fishNetPeer">The client that joined.</param>
+        /// <param name="playerName">The name it joined with.</param>
+        internal void AddPlayerName(FishNetPeer fishNetPeer, string playerName)
+        {
+            if (_playerNames.TryAdd(fishNetPeer, playerName))
+                PlayerNamesChanged?.Invoke();
+        }
+
+        /// <summary>
+        /// Forgets the name of a client that left the voice session.
+        /// </summary>
+        /// <param name="fishNetPeer">The client that left.</param>
+        /// <param name="playerName">The name it left.</param>
+        internal void RemovePlayerName(FishNetPeer fishNetPeer, string playerName)
+        {
+            if (_playerNames.Remove(fishNetPeer, playerName))
+                PlayerNamesChanged?.Invoke();
+        }
+
+        /// <summary>
+        /// Forgets the name of a client that disconnected from FishNet.
+        /// </summary>
+        /// <param name="fishNetPeer">The client that disconnected.</param>
+        internal void RemovePlayerName(FishNetPeer fishNetPeer)
+        {
+            if (_playerNames.Remove(fishNetPeer))
+                PlayerNamesChanged?.Invoke();
+        }
+
+        /// <summary>
+        /// Forgets every name when the voice session ends.
+        /// </summary>
+        internal void ClearPlayerNames()
+        {
+            _playerNames.Clear();
+            PlayerNamesChanged?.Invoke();
+        }
+
+        /// <summary>
+        /// Makes <paramref name="fishNetPlayer"/> the object its player is tracked by.
+        /// </summary>
+        /// <param name="dissonanceComms">The comms to track it with.</param>
+        /// <param name="fishNetPlayer">The object to track.</param>
+        internal void StartTracking(DissonanceComms dissonanceComms, FishNetPlayer fishNetPlayer)
+        {
+            _trackedPlayers[fishNetPlayer.PlayerId] = fishNetPlayer;
+            dissonanceComms.TrackPlayerPosition(fishNetPlayer);
+        }
+
+        /// <summary>
+        /// Stops tracking <paramref name="fishNetPlayer"/>, unless its name has already moved to another object.
+        /// </summary>
+        /// <param name="dissonanceComms">The comms it is tracked with.</param>
+        /// <param name="fishNetPlayer">The object to stop tracking.</param>
+        internal void StopTracking(DissonanceComms dissonanceComms, FishNetPlayer fishNetPlayer)
+        {
+            if (!_trackedPlayers.TryGetValue(fishNetPlayer.PlayerId, out FishNetPlayer trackedPlayer) || !ReferenceEquals(trackedPlayer, fishNetPlayer))
+                return;
+
+            _trackedPlayers.Remove(fishNetPlayer.PlayerId);
+            dissonanceComms.StopTracking(fishNetPlayer);
+        }
 
         /// <inheritdoc/>
         protected override FishNetServer CreateServer(Unit connectionParameters) => new(this, NetworkManager);

@@ -2,6 +2,7 @@ using System;
 using System.Buffers;
 using System.Collections.Generic;
 using Dissonance.Networking;
+using Dissonance.Networking.Server.Admin;
 using FishNet.Connection;
 using FishNet.Managing;
 using FishNet.Managing.Client;
@@ -58,6 +59,7 @@ namespace Dissonance.Integrations.FishNet
         {
             _serverManager.RegisterBroadcast<DissonanceBroadcast>(OnBroadcast);
             _serverManager.OnRemoteConnectionState += OnRemoteConnectionState;
+            ServerAdmin.ClientLeft += OnClientLeft;
 
             base.Connect();
         }
@@ -67,6 +69,8 @@ namespace Dissonance.Integrations.FishNet
         {
             _serverManager.UnregisterBroadcast<DissonanceBroadcast>(OnBroadcast);
             _serverManager.OnRemoteConnectionState -= OnRemoteConnectionState;
+            ServerAdmin.ClientLeft -= OnClientLeft;
+            _fishNetCommsNetwork.ClearPlayerNames();
 
             while (_receivedPackets.Count > 0)
                 Return(_receivedPackets.Dequeue().Data);
@@ -93,6 +97,17 @@ namespace Dissonance.Integrations.FishNet
         }
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// The name is recorded against the connection the packet arrived on.
+        /// </remarks>
+        protected override void AddClient(ClientInfo<FishNetPeer> client)
+        {
+            base.AddClient(client);
+
+            _fishNetCommsNetwork.AddPlayerName(client.Connection, client.PlayerName);
+        }
+
+        /// <inheritdoc/>
         protected override void ReadMessages()
         {
             while (_receivedPackets.Count > 0)
@@ -101,6 +116,7 @@ namespace Dissonance.Integrations.FishNet
                 if (receivedPacket.IsDisconnect)
                 {
                     ClientDisconnected(receivedPacket.Peer);
+                    _fishNetCommsNetwork.RemovePlayerName(receivedPacket.Peer);
 
                     continue;
                 }
@@ -129,6 +145,20 @@ namespace Dissonance.Integrations.FishNet
         /// <param name="dissonanceBroadcast">The received broadcast.</param>
         /// <param name="channel">The channel it arrived on.</param>
         private void OnBroadcast(NetworkConnection networkConnection, DissonanceBroadcast dissonanceBroadcast, Channel channel) => Receive(new(networkConnection), dissonanceBroadcast.Data);
+
+        /// <summary>
+        /// Takes the name from a client that Dissonance dropped from the voice session.
+        /// </summary>
+        /// <remarks>
+        /// Dissonance drops the holder of a name before it lets another connection join with it, so a player who reconnects
+        /// gets their name back even while the old connection has not timed out.
+        /// </remarks>
+        /// <param name="serverClientState">The client that left.</param>
+        private void OnClientLeft(IServerClientState serverClientState)
+        {
+            if (serverClientState is IServerClientState<FishNetPeer> { Peer: ClientInfo<FishNetPeer> client })
+                _fishNetCommsNetwork.RemovePlayerName(client.Connection, client.PlayerName);
+        }
 
         /// <summary>
         /// Queues a disconnect for Dissonance when a remote client stops.

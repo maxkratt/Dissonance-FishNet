@@ -1,3 +1,4 @@
+using FishNet.Connection;
 using FishNet.Object;
 using FishNet.Object.Synchronizing;
 using UnityEngine;
@@ -9,8 +10,8 @@ namespace Dissonance.Integrations.FishNet
     /// Add it to the player prefab, next to its <see cref="NetworkObject"/>.
     /// </summary>
     /// <remarks>
-    /// The owner sends its Dissonance player name to the server, which syncs it to every client. Each client then tracks
-    /// the object under that name.
+    /// The server syncs the name the owner joined the voice session with to every client, and each client tracks the object
+    /// under that name.
     /// </remarks>
     public class FishNetPlayer : NetworkBehaviour, IDissonancePlayer
     {
@@ -37,15 +38,22 @@ namespace Dissonance.Integrations.FishNet
                 if (_dissonanceComms == null || string.IsNullOrEmpty(_trackedPlayerName))
                     return NetworkPlayerType.Unknown;
 
-                return _trackedPlayerName == _dissonanceComms.LocalPlayerName ? NetworkPlayerType.Local : NetworkPlayerType.Remote;
+                return IsOwner ? NetworkPlayerType.Local : NetworkPlayerType.Remote;
             }
         }
         /// <inheritdoc/>
         public bool IsTracking { get; private set; }
         /// <summary>
-        /// The owner's Dissonance player name, set by the server and synced to every client.
+        /// The name the owner joined the voice session with, or <see langword="null"/> while it has not joined.
         /// </summary>
+        /// <remarks>
+        /// Only the server writes it, from the name Dissonance holds for the owner's connection.
+        /// </remarks>
         private readonly SyncVar<string> _playerName = new();
+        /// <summary>
+        /// The scene's <see cref="FishNetCommsNetwork"/>, resolved when the object starts on either side.
+        /// </summary>
+        private FishNetCommsNetwork _fishNetCommsNetwork;
         /// <summary>
         /// The <see cref="DissonanceComms"/> this player is tracked by, resolved when the client starts.
         /// </summary>
@@ -59,44 +67,79 @@ namespace Dissonance.Integrations.FishNet
         private string _trackedPlayerName;
 
         /// <summary>
-        /// Resolves the <see cref="DissonanceComms"/>, starts sending the owner's name, and tracks any name already synced.
+        /// Resolves the <see cref="FishNetCommsNetwork"/> before the server and client halves start.
+        /// </summary>
+        public override void OnStartNetwork()
+        {
+            base.OnStartNetwork();
+
+            _fishNetCommsNetwork = FindAnyObjectByType<FishNetCommsNetwork>();
+
+            if (_fishNetCommsNetwork == null)
+                Debug.LogError($"[{nameof(FishNetPlayer)}] could not find a [{nameof(FishNetCommsNetwork)}] in the scene, so this player will not be tracked.", this);
+        }
+
+        /// <summary>
+        /// Follows the voice session's player names, and applies the owner's if it has already joined.
+        /// </summary>
+        public override void OnStartServer()
+        {
+            base.OnStartServer();
+
+            if (_fishNetCommsNetwork == null)
+                return;
+
+            _fishNetCommsNetwork.PlayerNamesChanged += ApplyPlayerName;
+            ApplyPlayerName();
+        }
+
+        /// <summary>
+        /// Stops following the voice session's player names.
+        /// </summary>
+        public override void OnStopServer()
+        {
+            base.OnStopServer();
+
+            if (_fishNetCommsNetwork != null)
+                _fishNetCommsNetwork.PlayerNamesChanged -= ApplyPlayerName;
+        }
+
+        /// <summary>
+        /// Applies the new owner's name.
+        /// </summary>
+        /// <param name="prevOwner">The previous owner.</param>
+        public override void OnOwnershipServer(NetworkConnection prevOwner)
+        {
+            base.OnOwnershipServer(prevOwner);
+
+            ApplyPlayerName();
+        }
+
+        /// <summary>
+        /// Resolves the <see cref="DissonanceComms"/> and tracks any name already synced.
         /// </summary>
         public override void OnStartClient()
         {
             base.OnStartClient();
 
-            _dissonanceComms = FindAnyObjectByType<DissonanceComms>();
-            if (_dissonanceComms == null)
-            {
-                Debug.LogError($"[{nameof(FishNetPlayer)}] could not find a [{nameof(DissonanceComms)}] in the scene.", this);
-
+            if (_fishNetCommsNetwork == null)
                 return;
-            }
 
-            if (IsOwner)
-            {
-                _dissonanceComms.LocalPlayerNameChanged += SendPlayerName;
-
-                // The name is null until DissonanceComms starts, in which case LocalPlayerNameChanged raises it.
-                if (_dissonanceComms.LocalPlayerName != null)
-                    SendPlayerName(_dissonanceComms.LocalPlayerName);
-            }
+            _dissonanceComms = _fishNetCommsNetwork.GetComponent<DissonanceComms>();
 
             // A late joiner already holds the synced name, and OnChange may have been raised before the comms was resolved.
             SetTrackedPlayerName(_playerName.Value);
         }
 
         /// <summary>
-        /// Stops sending the owner's name and stops tracking this player.
+        /// Stops tracking this player.
         /// </summary>
         public override void OnStopClient()
         {
             base.OnStopClient();
 
-            if (_dissonanceComms != null)
-                _dissonanceComms.LocalPlayerNameChanged -= SendPlayerName;
-
             SetTrackedPlayerName(null);
+            _dissonanceComms = null;
         }
 
         /// <summary>
@@ -108,17 +151,18 @@ namespace Dissonance.Integrations.FishNet
         }
 
         /// <summary>
-        /// Sends the owner's Dissonance player name to the server.
+        /// Writes the name the owner joined the voice session with into the synced name.
         /// </summary>
-        /// <param name="playerName">The owner's Dissonance player name.</param>
-        private void SendPlayerName(string playerName) => SetPlayerNameServerRpc(playerName);
+        private void ApplyPlayerName()
+        {
+            if (_fishNetCommsNetwork == null)
+                return;
 
-        /// <summary>
-        /// Sets the synced player name on the server.
-        /// </summary>
-        /// <param name="playerName">The owner's Dissonance player name.</param>
-        [ServerRpc]
-        private void SetPlayerNameServerRpc(string playerName) => _playerName.Value = playerName;
+            string playerName = _fishNetCommsNetwork.GetPlayerNameOrNull(new(Owner));
+
+            if (_playerName.Value != playerName)
+                _playerName.Value = playerName;
+        }
 
         /// <summary>
         /// Tracks this player under the new name when the synced name changes on a client.
@@ -143,7 +187,7 @@ namespace Dissonance.Integrations.FishNet
 
             if (IsTracking)
             {
-                _dissonanceComms.StopTracking(this);
+                _fishNetCommsNetwork.StopTracking(_dissonanceComms, this);
                 IsTracking = false;
             }
 
@@ -151,7 +195,7 @@ namespace Dissonance.Integrations.FishNet
 
             if (!string.IsNullOrEmpty(playerName))
             {
-                _dissonanceComms.TrackPlayerPosition(this);
+                _fishNetCommsNetwork.StartTracking(_dissonanceComms, this);
                 IsTracking = true;
             }
 

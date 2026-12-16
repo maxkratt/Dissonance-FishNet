@@ -44,7 +44,9 @@ Notes
 =====
 
 - Voice only starts once the FishNet client is authenticated.
-- Dissonance player names are Dissonance's own (random by default). FishNetPlayer syncs the owner's name to everyone.
-  To use your own names, set DissonanceComms.LocalPlayerName before DissonanceComms starts.
+- Dissonance player names are Dissonance's own (random by default). To use your own names, set
+  DissonanceComms.LocalPlayerName before DissonanceComms starts.
+- The server gives each FishNetPlayer the name its owner joined the voice session with.
+- All players and the server need the same version of this integration.
 - Voice is sent on Channel.Unreliable and control traffic on Channel.Reliable.
 - On a host, the local client and server exchange packets directly without going through FishNet.
