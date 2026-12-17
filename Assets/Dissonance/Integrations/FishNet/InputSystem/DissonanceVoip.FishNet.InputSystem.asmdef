@@ -1,0 +1,33 @@
+{
+    "name": "DissonanceVoip.FishNet.InputSystem",
+    "rootNamespace": "Dissonance.Integrations.FishNet",
+    "references": [
+        "DissonanceVoip",
+        "Unity.InputSystem",
+        "UnityEngine.UI",
+        "Unity.TextMeshPro"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "DISSONANCE_FISHNET",
+        "DISSONANCE_FISHNET_INPUT_SYSTEM"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.inputsystem",
+            "expression": "",
+            "define": "DISSONANCE_FISHNET_INPUT_SYSTEM"
+        },
+        {
+            "name": "com.unity.ugui",
+            "expression": "2.0.0",
+            "define": "DISSONANCE_FISHNET_UGUI"
+        }
+    ],
+    "noEngineReferences": false
+}

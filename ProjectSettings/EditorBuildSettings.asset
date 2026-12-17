@@ -6,10 +6,10 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Dissonance/Integrations/FishNet/Demo/FishNet Players Demo.unity
+    path: Assets/Dissonance/Integrations/FishNet/Demo/Scenes/FishNet Players Demo.unity
     guid: bab4b7ea2cf12f04099204e5e12019e3
   - enabled: 1
-    path: Assets/Dissonance/Integrations/FishNet/Demo/FishNet Basic Demo.unity
+    path: Assets/Dissonance/Integrations/FishNet/Demo/Scenes/FishNet Basic Demo.unity
     guid: 6c4d0437156d65c41adc43ae42bbcc41
   m_configObjects: {}
   m_UseUCBPForAssetBundles: 0

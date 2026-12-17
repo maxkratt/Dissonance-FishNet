@@ -8,6 +8,7 @@ using FishNet.Managing;
 using FishNet.Managing.Client;
 using FishNet.Managing.Server;
 using FishNet.Transporting;
+using UnityEngine;
 
 namespace Dissonance.Integrations.FishNet
 {
@@ -41,6 +42,10 @@ namespace Dissonance.Integrations.FishNet
         /// on <see cref="Disconnect"/>. A disconnect carries no array.
         /// </remarks>
         private readonly Queue<ReceivedPacket> _receivedPackets = new();
+        /// <summary>
+        /// The limits on what each client sends this server.
+        /// </summary>
+        private readonly FishNetVoiceLimiter _limiter = new();
 
         /// <summary>
         /// Creates a server that runs over <paramref name="networkManager"/>.
@@ -62,6 +67,8 @@ namespace Dissonance.Integrations.FishNet
             ServerAdmin.ClientLeft += OnClientLeft;
 
             base.Connect();
+
+            AnnounceSession();
         }
 
         /// <inheritdoc/>
@@ -71,6 +78,7 @@ namespace Dissonance.Integrations.FishNet
             _serverManager.OnRemoteConnectionState -= OnRemoteConnectionState;
             ServerAdmin.ClientLeft -= OnClientLeft;
             _fishNetCommsNetwork.ClearPlayerNames();
+            _limiter.Clear();
 
             while (_receivedPackets.Count > 0)
                 Return(_receivedPackets.Dequeue().Data);
@@ -144,7 +152,51 @@ namespace Dissonance.Integrations.FishNet
         /// <param name="networkConnection">The client that sent it.</param>
         /// <param name="dissonanceBroadcast">The received broadcast.</param>
         /// <param name="channel">The channel it arrived on.</param>
-        private void OnBroadcast(NetworkConnection networkConnection, DissonanceBroadcast dissonanceBroadcast, Channel channel) => Receive(new(networkConnection), dissonanceBroadcast.Data);
+        /// <remarks>A packet past the client's limits is dropped before it is copied.</remarks>
+        private void OnBroadcast(NetworkConnection networkConnection, DissonanceBroadcast dissonanceBroadcast, Channel channel)
+        {
+            FishNetPeer fishNetPeer = new(networkConnection);
+
+            if (IsWithinLimits(fishNetPeer, dissonanceBroadcast.Data.Count))
+                Receive(fishNetPeer, dissonanceBroadcast.Data);
+        }
+
+        /// <summary>
+        /// Counts a client's packet against its limits, and logs the first one refused.
+        /// </summary>
+        /// <param name="fishNetPeer">The client that sent the packet.</param>
+        /// <param name="packetBytes">The size of the packet in bytes.</param>
+        /// <returns>True when the packet is within the limits.</returns>
+        private bool IsWithinLimits(FishNetPeer fishNetPeer, int packetBytes)
+        {
+            int maximumPacketsPerSecond = _fishNetCommsNetwork.MaximumPacketsPerSecond;
+
+            if (_limiter.TryAccept(fishNetPeer, packetBytes, maximumPacketsPerSecond, Time.realtimeSinceStartupAsDouble, out bool isFirstRefusal))
+                return true;
+
+            if (isFirstRefusal)
+                Debug.LogWarning($"[{nameof(FishNetServer)}] dropped a voice packet of [{packetBytes}] bytes from client [{fishNetPeer}]. The limits are [{FishNetVoiceLimiter.MaximumPacketBytes}] bytes and [{maximumPacketsPerSecond}] packets a second. Later drops from this client are not logged.");
+
+            return false;
+        }
+
+        /// <summary>
+        /// Tells every authenticated remote client that this server's voice session has started.
+        /// </summary>
+        /// <remarks>
+        /// A client still joined to an earlier session of this server restarts its voice client and joins this one.
+        /// The host's own client starts with this server, so it is left out.
+        /// </remarks>
+        private void AnnounceSession()
+        {
+            NetworkConnection localClientConnection = _clientManager.Connection;
+
+            foreach (NetworkConnection networkConnection in _serverManager.Clients.Values)
+            {
+                if (networkConnection.IsAuthenticated && !ReferenceEquals(networkConnection, localClientConnection))
+                    _serverManager.Broadcast(networkConnection, new DissonanceSessionStartedBroadcast(), requireAuthenticated: true, Channel.Reliable);
+            }
+        }
 
         /// <summary>
         /// Takes the name from a client that Dissonance dropped from the voice session.
@@ -161,14 +213,18 @@ namespace Dissonance.Integrations.FishNet
         }
 
         /// <summary>
-        /// Queues a disconnect for Dissonance when a remote client stops.
+        /// Queues a disconnect for Dissonance when a remote client stops, and forgets its packet limits.
         /// </summary>
         /// <param name="networkConnection">The client whose state changed.</param>
         /// <param name="remoteConnectionStateArgs">The client's new state.</param>
         private void OnRemoteConnectionState(NetworkConnection networkConnection, RemoteConnectionStateArgs remoteConnectionStateArgs)
         {
-            if (remoteConnectionStateArgs.ConnectionState is RemoteConnectionState.Stopped)
-                _receivedPackets.Enqueue(new(new(networkConnection), data: default));
+            if (remoteConnectionStateArgs.ConnectionState is not RemoteConnectionState.Stopped)
+                return;
+
+            FishNetPeer fishNetPeer = new(networkConnection);
+            _receivedPackets.Enqueue(new(fishNetPeer, data: default));
+            _limiter.Remove(fishNetPeer);
         }
 
         /// <summary>

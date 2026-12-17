@@ -26,6 +26,8 @@ namespace Dissonance.Integrations.FishNet.Editor
             using (new EditorGUI.DisabledScope(EditorApplication.isPlaying))
                 EditorGUILayout.PropertyField(serializedObject.FindProperty("_networkManager"));
 
+            EditorGUILayout.PropertyField(serializedObject.FindProperty("_maximumPacketsPerSecond"));
+
             serializedObject.ApplyModifiedProperties();
         }
     }

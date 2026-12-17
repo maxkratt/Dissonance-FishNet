@@ -2,6 +2,7 @@ using System;
 using System.Buffers;
 using System.Collections.Generic;
 using Dissonance.Networking;
+using Dissonance.Networking.Client;
 using FishNet.Managing;
 using FishNet.Managing.Client;
 using FishNet.Transporting;
@@ -34,6 +35,10 @@ namespace Dissonance.Integrations.FishNet
         /// or on <see cref="Disconnect"/>.
         /// </remarks>
         private readonly Queue<ArraySegment<byte>> _receivedPackets = new();
+        /// <summary>
+        /// True once the server has announced a new voice session, which this client then leaves on its next update.
+        /// </summary>
+        private bool _isSessionReplaced;
 
         /// <summary>
         /// Creates a client that runs over <paramref name="networkManager"/>.
@@ -51,6 +56,7 @@ namespace Dissonance.Integrations.FishNet
         public override void Connect()
         {
             _clientManager.RegisterBroadcast<DissonanceBroadcast>(OnBroadcast);
+            _clientManager.RegisterBroadcast<DissonanceSessionStartedBroadcast>(OnSessionStartedBroadcast);
             Connected();
         }
 
@@ -58,6 +64,7 @@ namespace Dissonance.Integrations.FishNet
         public override void Disconnect()
         {
             _clientManager.UnregisterBroadcast<DissonanceBroadcast>(OnBroadcast);
+            _clientManager.UnregisterBroadcast<DissonanceSessionStartedBroadcast>(OnSessionStartedBroadcast);
 
             while (_receivedPackets.Count > 0)
                 ArrayPool<byte>.Shared.Return(_receivedPackets.Dequeue().Array);
@@ -80,6 +87,20 @@ namespace Dissonance.Integrations.FishNet
             byte[] buffer = ArrayPool<byte>.Shared.Rent(data.Count);
             Buffer.BlockCopy(data.Array, data.Offset, buffer, 0, data.Count);
             _receivedPackets.Enqueue(new(buffer, 0, data.Count));
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// A client whose server announced a new voice session disconnects here and reports an error, so Dissonance starts a new client that joins that session.
+        /// </remarks>
+        public override ClientStatus Update()
+        {
+            if (!_isSessionReplaced)
+                return base.Update();
+
+            Disconnect();
+
+            return ClientStatus.Error;
         }
 
         /// <inheritdoc/>
@@ -112,6 +133,14 @@ namespace Dissonance.Integrations.FishNet
         /// <param name="dissonanceBroadcast">The received broadcast.</param>
         /// <param name="channel">The channel it arrived on.</param>
         private void OnBroadcast(DissonanceBroadcast dissonanceBroadcast, Channel channel) => Receive(dissonanceBroadcast.Data);
+
+        /// <summary>
+        /// Marks this client to leave on its next update when the server starts a new voice session.
+        /// </summary>
+        /// <param name="dissonanceSessionStartedBroadcast">The received broadcast.</param>
+        /// <param name="channel">The channel it arrived on.</param>
+        /// <remarks>A client that joined the new session just before the broadcast arrived rejoins it once, which is harmless.</remarks>
+        private void OnSessionStartedBroadcast(DissonanceSessionStartedBroadcast dissonanceSessionStartedBroadcast, Channel channel) => _isSessionReplaced = true;
 
         /// <summary>
         /// Sends <paramref name="packet"/> to the server.

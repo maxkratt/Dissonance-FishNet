@@ -1,0 +1,16 @@
+{
+    "name": "DissonanceVoip.FishNet.Installer",
+    "rootNamespace": "Dissonance.Integrations.FishNet.Installer",
+    "references": [],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

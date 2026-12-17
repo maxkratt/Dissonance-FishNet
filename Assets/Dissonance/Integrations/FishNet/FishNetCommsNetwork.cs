@@ -29,6 +29,16 @@ namespace Dissonance.Integrations.FishNet
         /// </remarks>
         public NetworkManager NetworkManager { get; private set; }
         /// <summary>
+        /// The most Dissonance packets the server accepts from one client in a second, or <see cref="FishNetVoiceLimiter.UnsetLimit"/> for no limit.
+        /// Packets past it, and packets over <see cref="FishNetVoiceLimiter.MaximumPacketBytes"/> bytes, are dropped.
+        /// </summary>
+        /// <remarks>Dissonance sends at most 100 voice packets a second, at its smallest frame size.</remarks>
+        public int MaximumPacketsPerSecond
+        {
+            get => _maximumPacketsPerSecond;
+            set => _maximumPacketsPerSecond = value;
+        }
+        /// <summary>
         /// The server's player names have changed: a client joined or left the voice session, or the session ended.
         /// </summary>
         internal event PlayerNamesChangedHandler PlayerNamesChanged;
@@ -58,6 +68,12 @@ namespace Dissonance.Integrations.FishNet
         [SerializeField]
         [Tooltip("NetworkManager to run voice over. Leave empty to use InstanceFinder.NetworkManager.")]
         private NetworkManager _networkManager;
+        /// <summary>
+        /// The most Dissonance packets the server accepts from one client in a second, or <see cref="FishNetVoiceLimiter.UnsetLimit"/> for no limit.
+        /// </summary>
+        [SerializeField]
+        [Tooltip("The most voice packets the server accepts from one client in a second. Packets past it are dropped. 0 sets no limit.")]
+        private int _maximumPacketsPerSecond = 200;
         /// <summary>
         /// The <see cref="global::FishNet.Managing.Server.ServerManager"/> whose events this network is subscribed to, or
         /// <see langword="null"/> before Dissonance initializes this network.
@@ -252,23 +268,10 @@ namespace Dissonance.Integrations.FishNet
         private NetworkMode GetDesiredMode()
         {
             // IsClientStarted is only true once the client is authenticated, which the voice broadcasts require.
-            bool isServerStarted = NetworkManager.IsServerStarted;
             bool isClientStarted = NetworkManager.IsClientStarted;
+            bool isLocalClientConnecting = !isClientStarted && NetworkManager.TransportManager.Transport.GetConnectionState(server: false) is not LocalConnectionState.Stopped;
 
-            // A host's local client is still connecting: wait, rather than starting a dedicated server and restarting it as host a moment later.
-            if (isServerStarted && !isClientStarted && NetworkManager.TransportManager.Transport.GetConnectionState(server: false) is not LocalConnectionState.Stopped)
-                return _requestedMode;
-
-            if (isServerStarted && isClientStarted)
-                return NetworkMode.Host;
-
-            if (isServerStarted)
-                return NetworkMode.DedicatedServer;
-
-            if (isClientStarted)
-                return NetworkMode.Client;
-
-            return NetworkMode.None;
+            return FishNetVoiceRoles.Resolve(NetworkManager.IsServerStarted, isClientStarted, isLocalClientConnecting) ?? _requestedMode;
         }
 
         /// <summary>

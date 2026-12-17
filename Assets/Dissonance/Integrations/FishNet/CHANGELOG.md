@@ -1,5 +1,15 @@
 # Changelog
 
+## Dissonance for FishNet 1.2.0
+
+- `FishNetPushToTalkTrigger`: push to talk with an Input System key, ignored while a uGUI or TextMesh Pro text field has focus. Override `IsTalkHeld` or `IsTyping` to read something else. It compiles only when the Input System package is installed.
+- `FishNetCommsNetwork`: the server drops a client's voice packets past 200 a second (`MaximumPacketsPerSecond`, 0 for no limit) and any packet over 1024 bytes, and logs the first drop per client.
+- Clients rejoin voice when the server's voice session restarts while FishNet stays connected, for example when `FishNetCommsNetwork` is disabled and enabled on a host. They used to stay out of voice until they reconnected.
+- The integration compiles to nothing until Dissonance and FishNet are both imported. An editor script manages the `DISSONANCE_FISHNET` scripting define.
+- Demos rebuilt from Unity primitives and built-in UI, in place of Dissonance's demo world: name tags with a speaking icon, text chat to Global, Room A or Room B, a port field, and the FishNet roles and Dissonance mode on the panel. They need the Input System and the Universal Render Pipeline.
+- Demo panel: the dot beside a remote player lights while they speak.
+- All players and the server need the same version.
+
 ## Dissonance for FishNet 1.1.0
 
 - `FishNetPlayer`: the server sets each player's name from the voice session, instead of taking it from the owning client.

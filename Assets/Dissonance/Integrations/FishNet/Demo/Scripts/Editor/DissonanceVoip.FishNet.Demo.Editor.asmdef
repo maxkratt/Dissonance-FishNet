@@ -1,0 +1,27 @@
+{
+    "name": "DissonanceVoip.FishNet.Demo.Editor",
+    "rootNamespace": "Dissonance.Integrations.FishNet.Demo.Editor",
+    "references": [
+        "DissonanceVoip.FishNet.Demo"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "DISSONANCE_FISHNET",
+        "DISSONANCE_FISHNET_INPUT_SYSTEM"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.inputsystem",
+            "expression": "",
+            "define": "DISSONANCE_FISHNET_INPUT_SYSTEM"
+        }
+    ],
+    "noEngineReferences": false
+}
